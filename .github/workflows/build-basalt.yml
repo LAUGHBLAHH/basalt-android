@@ -1,1 +1,50 @@
+name: build-basalt
+on: workflow_dispatch
 
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache NDK r28b
+        id: ndk
+        uses: actions/cache@v4
+        with:
+          path: android-ndk-r28b
+          key: ndk-r28b-linux
+
+      - name: Fetch NDK r28b
+        if: steps.ndk.outputs.cache-hit != 'true'
+        run: |
+          wget -q https://dl.google.com/android/repository/android-ndk-r28b-linux.zip
+          unzip -q android-ndk-r28b-linux.zip
+          rm android-ndk-r28b-linux.zip
+
+      - name: Build (development)
+        env:
+          ANDROID_NDK_HOME: ${{ github.workspace }}/android-ndk-r28b
+        run: make -C native MODE=development ARM_ENGINE=744 ARM_FULL=1 -j4
+
+      - name: Build (release)
+        env:
+          ANDROID_NDK_HOME: ${{ github.workspace }}/android-ndk-r28b
+        run: make -C native MODE=release ARM_ENGINE=744 ARM_FULL=1 -j4
+
+      - name: Report
+        run: |
+          file native/libbasalt-744-full*.so
+          ls -l native/libbasalt-744-full*.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: basalt-744
+          if-no-files-found: error
+          path: |
+            native/libbasalt-744-full-dev.so
+            native/libbasalt-744-full.so
